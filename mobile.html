@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نسخة الموبايل — خريطة قطاعات النظافة التفاعلية — بشتيل</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="responsive.css" />
+</head>
+<body class="mode-mobile mobile-tab-map">
+  <!-- Top App Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🗺️</div>
+      <div>
+        <h1>نظام قطاعات النظافة التفاعلي — بشتيل</h1>
+        <p>شارع الجمعية الزراعية وشارع مهندس جوهر إبراهيم وتفرعاتهما (9 قطاعات • 82 شارعاً كاملاً)</p>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input id="globalSearch" type="text" placeholder="ابحث باسم أي شارع أو مسؤول قطاع..." autocomplete="off" />
+      <div id="searchResults" class="search-dropdown hidden"></div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="kpi-pill" id="kpiAssigned" title="القطاعات المعين لها مسؤول">
+        <span class="dot"></span>
+        <span id="kpiAssignedText">0 / 9 معيّن</span>
+      </div>
+      <button id="btnMasterPng" class="btn btn-outline" title="فتح الخريطة المجمعة للطباعة">🖼️ الخريطة المجمعة</button>
+      <button id="btnAdminToggle" class="btn btn-primary">🔐 دخول الأدمن</button>
+    </div>
+  </header>
+
+  <!-- Admin Action Bar (visible only when logged in as Admin) -->
+  <div id="adminBar" class="admin-bar hidden">
+    <div class="admin-bar-right">
+      <span class="admin-badge">وضع الأدمن مفعّل</span>
+      <span class="admin-hint">يمكنك تعديل بيانات المسؤول عن القمامة، رقم الهاتف، مواعيد الجمع، وحالة التغطية لكل قطاع وشارع.</span>
+    </div>
+    <div class="admin-bar-actions">
+      <button id="btnGithubPublish" class="btn btn-sm btn-primary" title="نشر التعديلات مباشرة لملف admin_data.json على GitHub Pages">☁️ نشر التعديلات على GitHub</button>
+      <button id="btnExportCsv" class="btn btn-sm btn-light">📊 تصدير Excel (CSV)</button>
+      <button id="btnExportJson" class="btn btn-sm btn-light">💾 تحميل admin_data.json</button>
+      <label class="btn btn-sm btn-light file-label">
+        📂 استيراد JSON
+        <input id="importJsonInput" type="file" accept=".json" hidden />
+      </label>
+      <button id="btnChangePin" class="btn btn-sm btn-light">🔑 تغيير الرمز</button>
+      <button id="btnAdminLogout" class="btn btn-sm btn-danger">تسجيل خروج</button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Right Sidebar: Sectors Overview OR Sector Detail -->
+    <aside class="sidebar">
+      <!-- Overview Mode Panel -->
+      <section id="overviewPanel" class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>القطاعات التشغيلية (1 – 9)</h2>
+            <p>اضغط على أي قطاع من القائمة أو من الخريطة لعرض شوارعه وبيانات المسؤول عنه</p>
+          </div>
+          <div class="filter-row">
+            <button class="chip active" data-filter="all">الكل (9)</button>
+            <button class="chip" data-filter="active">مغطى</button>
+            <button class="chip" data-filter="followup">يحتاج متابعة</button>
+            <button class="chip" data-filter="unassigned">غير معيّن</button>
+          </div>
+        </div>
+        <div id="sectorCardsList" class="sector-cards-list"></div>
+      </section>
+
+      <!-- Sector Detail Mode Panel -->
+      <section id="detailPanel" class="panel hidden">
+        <div class="detail-top" id="detailHeader">
+          <div class="detail-nav">
+            <button id="btnBackOverview" class="btn btn-back">→ كل القطاعات</button>
+            <div class="detail-quick-actions">
+              <button id="btnDownloadSectorPng" class="btn btn-sm btn-glass" title="عرض أو تحميل صورة القطاع عالية الدقة">📥 صورة القطاع</button>
+              <button id="btnPrintSector" class="btn btn-sm btn-glass" title="طباعة بطاقة القطاع">🖨️ طباعة</button>
+            </div>
+          </div>
+          <div class="detail-title-row">
+            <span id="detailBadge" class="detail-badge">قطاع 1</span>
+            <span id="detailStatusPill" class="status-pill status-unassigned">غير معيّن</span>
+          </div>
+          <h2 id="detailSubtitle"></h2>
+          <p id="detailBounds" class="detail-bounds"></p>
+          <div class="detail-stats">
+            <div class="d-stat"><strong id="detailStreetCount">0</strong><span>عدد الشوارع الكاملة</span></div>
+            <div class="d-stat"><strong id="detailLength">0 كم</strong><span>إجمالي الأطوال</span></div>
+          </div>
+        </div>
+
+        <div class="detail-scroll">
+          <!-- Supervisor / Waste Management Card -->
+          <div class="card admin-card">
+            <div class="card-head">
+              <h3>🗑️ بيانات ملف القمامة والمسؤول</h3>
+              <button id="btnEditSectorAdmin" class="btn btn-xs btn-primary hidden">✏️ تعديل البيانات</button>
+            </div>
+
+            <!-- Read-Only View -->
+            <div id="adminReadView" class="admin-read-grid"></div>
+
+            <!-- Edit Form (Admin only) -->
+            <form id="adminEditForm" class="admin-form hidden">
+              <div class="form-grid">
+                <label>
+                  اسم المسؤول عن ملف القمامة
+                  <input type="text" id="fSupervisor" placeholder="مثال: أ. محمد أحمد" />
+                </label>
+                <label>
+                  رقم الهاتف / الواتساب
+                  <input type="tel" id="fPhone" placeholder="مثال: 01012345678" dir="ltr" />
+                </label>
+                <label>
+                  الشركة / المقاول / رقم السيارة
+                  <input type="text" id="fCompany" placeholder="مثال: شركة النهضة - سيارة 4" />
+                </label>
+                <label>
+                  أيام ومواعيد الجمع
+                  <input type="text" id="fSchedule" placeholder="مثال: يومياً 7 ص - 11 ص" />
+                </label>
+                <label>
+                  حالة التغطية بالقطاع
+                  <select id="fStatus">
+                    <option value="unassigned">غير معيّن</option>
+                    <option value="active">نشط ومغطى بالكامل</option>
+                    <option value="followup">يحتاج متابعة / ملاحظات</option>
+                  </select>
+                </label>
+                <label>
+                  عدد العمال / الحاويات (اختياري)
+                  <input type="text" id="fCrew" placeholder="مثال: 3 عمال + 2 تروسيكل" />
+                </label>
+              </div>
+              <label class="full-label">
+                ملاحظات تشغيلية على القطاع
+                <textarea id="fNotes" rows="2" placeholder="أي نقاط تجمع قمامة، شكاوى، أو تعليمات للسائق..."></textarea>
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-sm">💾 حفظ البيانات</button>
+                <button type="button" id="btnCancelAdminEdit" class="btn btn-outline btn-sm">إلغاء</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Streets List -->
+          <div class="card streets-card">
+            <div class="card-head">
+              <h3>🛣️ شوارع القطاع (اضغط على الشارع لتحديده على الخريطة)</h3>
+            </div>
+            <div id="detailStreetsList" class="streets-list"></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Interactive GIS Map Viewport -->
+    <section class="map-stage">
+      <div class="map-toolbar">
+        <button id="btnZoomIn" class="map-btn" title="تكبير">+</button>
+        <button id="btnZoomOut" class="map-btn" title="تصغير">−</button>
+        <button id="btnResetUrban" class="map-btn" title="إعادة ضبط الخريطة السكنية">🎯</button>
+        <button id="btnViewFull" class="map-btn" title="عرض كامل النطاق بما فيه قطاع 9">🌐</button>
+        <button id="btnToggleNames" class="map-btn active" title="إظهار/إخفاء أسماء الشوارع على الخريطة">🏷️</button>
+      </div>
+
+      <div class="map-banner" id="mapBanner">
+        الخريطة المجمعة — اضغط على أي قطاع للتكبير وعرض أسماء الشوارع بالكامل
+      </div>
+
+      <div class="compass-widget">
+        <span class="compass-arrow">▲</span>
+        <span>شمال</span>
+      </div>
+
+      <div class="map-legend">
+        <span><i class="sw" style="background:#F59E0B"></i> شارع الجمعية الزراعية</span>
+        <span><i class="sw" style="background:#0F766E"></i> شارع مهندس جوهر إبراهيم</span>
+        <span><i class="sw sw-rail"></i> السكة الحديد</span>
+        <span><i class="sw" style="background:#60A5FA"></i> ترعة / مجرى مائي</span>
+      </div>
+
+      <div id="mapTooltip" class="map-tooltip hidden"></div>
+
+      <svg id="mapSvg" class="map-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="pillShadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.32" />
+          </filter>
+          <pattern id="mapGrid" width="80" height="80" patternUnits="userSpaceOnUse">
+            <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#E5E1D8" stroke-width="1" />
+          </pattern>
+        </defs>
+        <rect id="bgGridRect" x="-5000" y="-5000" width="10000" height="10000" fill="url(#mapGrid)" />
+        <g id="layerWater"></g>
+        <g id="layerRail"></g>
+        <g id="layerBgRoads"></g>
+        <g id="layerSectorHulls"></g>
+        <g id="layerSectorStreets"></g>
+        <g id="layerMainArteries"></g>
+        <g id="layerLabels"></g>
+        <g id="layerStreetPills"></g>
+      </svg>
+    </section>
+  </main>
+
+  <!-- Admin Login Modal -->
+  <div id="loginModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <h3>🔐 دخول الأدمن</h3>
+      <p>أدخل رمز المرور لتعديل بيانات مسؤولي القمامة وملاحظات القطاعات.</p>
+      <p class="pin-hint">الرمز الافتراضي: <code>1234</code> (يمكنك تغييره بعد الدخول)</p>
+      <form id="loginForm">
+        <input type="password" id="pinInput" placeholder="أدخل رمز الأدمن..." autofocus />
+        <div id="loginError" class="error-msg hidden">رمز المرور غير صحيح</div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary">دخول</button>
+          <button type="button" id="btnCloseLogin" class="btn btn-outline">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PNG Map Preview Modal -->
+  <div id="pngModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="pngModalTitle">صورة القطاع للطباعة</h3>
+        <div class="modal-head-actions">
+          <a id="pngDownloadLink" href="#" download class="btn btn-primary btn-sm">⬇️ تحميل الصورة PNG</a>
+          <button id="btnClosePng" class="btn btn-outline btn-sm">إلغاء</button>
+        </div>
+      </div>
+      <div class="png-frame">
+        <img id="pngPreviewImg" src="" alt="خريطة القطاع" />
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>window.FORCE_VIEW_MODE = 'mobile';</script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script src="view-modes.js"></script>
+</body>
+</html>
